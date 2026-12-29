@@ -1,0 +1,31 @@
+Product_ID,Product_Name,Category,Unit_Cost,Unit_Price,Shelf_Life_Days
+PRD001,Tomatoes,Vegetables,1.2,2.13,10
+PRD002,Onions,Vegetables,0.8,1.27,10
+PRD003,Potatoes,Vegetables,0.7,1.28,10
+PRD004,Spinach,Vegetables,1.5,2.6,10
+PRD005,Carrots,Vegetables,0.9,1.26,10
+PRD006,Bell Peppers,Vegetables,2.1,3.96,10
+PRD007,Bananas,Fruits,0.9,1.59,12
+PRD008,Mangoes,Fruits,1.8,3.21,12
+PRD009,Avocados,Fruits,2.0,2.84,12
+PRD010,Lemons,Fruits,1.1,1.76,12
+PRD011,Pineapples,Fruits,1.6,2.49,12
+PRD012,Milk,Dairy,1.0,1.86,16
+PRD013,Cheddar Cheese,Dairy,6.5,11.08,16
+PRD014,Yoghurt,Dairy,2.2,3.97,16
+PRD015,Butter,Dairy,5.0,7.97,16
+PRD016,Cream,Dairy,3.4,5.01,16
+PRD017,Chicken Breast,Meat,4.8,7.94,7
+PRD018,Beef Mince,Meat,6.0,8.31,7
+PRD019,Goat Meat,Meat,7.2,13.0,7
+PRD020,Pork Chops,Meat,5.4,9.17,7
+PRD021,Tilapia Fillet,Seafood,5.8,10.25,5
+PRD022,Prawns,Seafood,9.5,14.68,5
+PRD023,Salmon,Seafood,12.0,22.61,5
+PRD024,Burger Buns,Bakery,0.4,0.74,6
+PRD025,Bread Loaf,Bakery,1.3,2.31,6
+PRD026,Chapati Pack,Bakery,1.5,2.19,6
+PRD027,Rice,Dry Goods,1.4,2.25,180
+PRD028,Wheat Flour,Dry Goods,0.9,1.24,180
+PRD029,Cooking Oil,Dry Goods,2.6,3.73,180
+PRD030,Pasta,Dry Goods,1.3,2.24,180

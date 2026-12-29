@@ -1,0 +1,32 @@
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Byte-compiled / cache files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Flask / environment secrets
+.env
+.env.*
+*.log
+instance/
+.webassets-cache
+
+# Generated datasets / BI exports (keep if you don't want huge CSV/Excel files in git)
+*.csv
+*.xlsx
+*.parquet
+
+# Power BI temp / lock files
+*.pbix.tmp
+~$*
+
+# Editors & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Farm-to-Fork Intelligence</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root { --bg:#f5f7fb; --card:#fff; --ink:#1f2937; --muted:#6b7280; --accent:#1d4ed8; --border:#e5e7eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:20px 32px; background:linear-gradient(90deg,#1d4ed8,#3b82f6); color:#fff; }
+  header h1 { margin:0; font-size:24px; }
+  header p { margin:4px 0 0; opacity:.85; font-size:13px; }
+
+  .filters { display:flex; flex-wrap:wrap; gap:10px; padding:14px 32px; background:#fff;
+             border-bottom:1px solid var(--border); align-items:center; position:sticky; top:0; z-index:10; }
+  .filters label { display:flex; flex-direction:column; font-size:11px; color:var(--muted);
+                   text-transform:uppercase; letter-spacing:.03em; }
+  .filters select { margin-top:3px; padding:6px 8px; border:1px solid var(--border); border-radius:6px;
+                    font-size:13px; min-width:120px; background:#fff; }
+  .filters button { padding:8px 14px; border:1px solid var(--accent); background:var(--accent); color:#fff;
+                    border-radius:6px; cursor:pointer; font-size:13px; margin-top:14px; }
+  .filters button.clear { background:#fff; color:var(--accent); }
+
+  main { padding:24px 32px 60px; }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:24px; }
+  .kpi { background:var(--card); border-radius:12px; padding:18px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .kpi .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .kpi .value { font-size:28px; font-weight:700; margin-top:6px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  .card { background:var(--card); border-radius:12px; padding:18px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .card h2 { margin:0 0 12px; font-size:15px; color:var(--muted); font-weight:600; }
+  .card.full { grid-column:1 / -1; }
+  canvas { max-height:340px; }
+  @media (max-width:1000px){ .kpis{grid-template-columns:1fr 1fr;} .grid{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>Farm-to-Fork Intelligence</h1>
+  <p>Power BI replica with slicers — filters apply to every visual</p>
+</header>
+
+<div class="filters" id="filterBar">
+  <label>Year<select id="f-year"></select></label>
+  <label>Quarter<select id="f-quarter"></select></label>
+  <label>Month<select id="f-month"></select></label>
+  <label>Category<select id="f-category"></select></label>
+  <label>Supplier<select id="f-supplier"></select></label>
+  <label>Warehouse<select id="f-warehouse"></select></label>
+  <label>Restaurant<select id="f-restaurant"></select></label>
+  <label>Region<select id="f-region"></select></label>
+  <button id="applyBtn">Apply</button>
+  <button id="clearBtn" class="clear">Clear</button>
+</div>
+
+<main>
+  <section class="kpis">
+    <div class="kpi"><div class="label">Total Revenue</div><div class="value" id="kpi-revenue">—</div></div>
+    <div class="kpi"><div class="label">Gross Profit</div><div class="value" id="kpi-profit">—</div></div>
+    <div class="kpi"><div class="label">Gross Margin %</div><div class="value" id="kpi-margin">—</div></div>
+    <div class="kpi"><div class="label">Inventory Value</div><div class="value" id="kpi-inventory">—</div></div>
+  </section>
+
+  <div class="grid">
+    <div class="card full"><h2>Count of Date by Revenue (sorted descending)</h2><canvas id="revByDate"></canvas></div>
+    <div class="card"><h2>Sum of Unit Cost by Product</h2><canvas id="unitCost"></canvas></div>
+    <div class="card"><h2>Sum of Shelf Life Days by Category</h2><canvas id="shelfLife"></canvas></div>
+    <div class="card full"><h2>Total Transport Cost, Deliveries &amp; Distance by Month</h2><canvas id="transportMonth"></canvas></div>
+    <div class="card"><h2>Total Deliveries by Month</h2><canvas id="deliveriesMonth"></canvas></div>
+    <div class="card"><h2>Total Transport Cost &amp; Deliveries by Quarter</h2><canvas id="transportQuarter"></canvas></div>
+    <div class="card"><h2>Sum of Forecast Qty by Month</h2><canvas id="forecastMonth"></canvas></div>
+    <div class="card"><h2>Sum of Forecast Qty by Quarter</h2><canvas id="forecastQuarter"></canvas></div>
+    <div class="card full"><h2>Monthly Inventory Insights</h2><canvas id="inventoryMonth"></canvas></div>
+    <div class="card full"><h2>Total Revenue and Gross Profit by Date</h2><canvas id="revProfitDate"></canvas></div>
+    <div class="card full"><h2>Demand Qty and Stockout Rate % by Date</h2><canvas id="demandStockout"></canvas></div>
+    <div class="card"><h2>Sum of Waste Value by Waste Reason</h2><canvas id="wasteReason"></canvas></div>
+    <div class="card"><h2>Sum of Waste Value by Month</h2><canvas id="wasteMonth"></canvas></div>
+  </div>
+</main>
+
+<script>
+const fmtMoney = v => "$" + Number(v).toLocaleString(undefined, {maximumFractionDigits:0});
+const fmtPct   = v => (Number(v) * 100).toFixed(1) + "%";
+
+// ---------- filter state ----------
+const FILTER_IDS = ["year","quarter","month","category","supplier","warehouse","restaurant","region"];
+const activeFilters = {};
+
+function currentQuery() {
+  const p = new URLSearchParams();
+  FILTER_IDS.forEach(k => { if (activeFilters[k]) p.set(k, activeFilters[k]); });
+  const qs = p.toString();
+  return qs ? "?" + qs : "";
+}
+
+async function fetchJSON(url) {
+  const res = await fetch(url + currentQuery());
+  if (!res.ok) throw new Error(url + " -> " + res.status);
+  const j = await res.json();
+  return j.data ?? j;   // endpoints return {filters, data}
+}
+
+// ---------- chart registry so we can destroy/recreate ----------
+const charts = {};
+function mount(id, cfg) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), cfg);
+}
+function lineCfg(labels, datasets, opts = {}) {
+  return {
+    type: "line",
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      scales: { y: { beginAtZero: true } },
+      plugins: { legend: { position: "bottom" } },
+      ...opts
+    }
+  };
+}
+
+// ---------- build the slicer dropdowns ----------
+async function initFilters() {
+  const f = await (await fetch("/api/filters")).json();
+  const fill = (id, items, valueKey, labelKey) => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = `<option value="">All</option>` +
+      items.map(it => {
+        const v = valueKey ? it[valueKey] : it;
+        const l = labelKey ? it[labelKey] : it;
+        return `<option value="${v}">${l}</option>`;
+      }).join("");
+  };
+  fill("f-year", f.year);
+  fill("f-quarter", f.quarter);
+  fill("f-month", f.month, "value", "label");
+  fill("f-category", f.category);
+  fill("f-supplier", f.supplier, "value", "label");
+  fill("f-warehouse", f.warehouse, "value", "label");
+  fill("f-restaurant", f.restaurant, "value", "label");
+  fill("f-region", f.region);
+
+  FILTER_IDS.forEach(k => {
+    document.getElementById("f-" + k).addEventListener("change", e => {
+      activeFilters[k] = e.target.value || undefined;
+      refreshAll();
+    });
+  });
+  document.getElementById("applyBtn").addEventListener("click", refreshAll);
+  document.getElementById("clearBtn").addEventListener("click", () => {
+    FILTER_IDS.forEach(k => {
+      activeFilters[k] = undefined;
+      document.getElementById("f-" + k).value = "";
+    });
+    refreshAll();
+  });
+}
+
+// ---------- render every visual ----------
+async function refreshAll() {
+  const k = await fetchJSON("/api/kpis");
+  document.getElementById("kpi-revenue").textContent   = fmtMoney(k.total_revenue);
+  document.getElementById("kpi-profit").textContent    = fmtMoney(k.gross_profit);
+  document.getElementById("kpi-margin").textContent    = fmtPct(k.gross_margin_pct);
+  document.getElementById("kpi-inventory").textContent = fmtMoney(k.inventory_value);
+
+  const rbd = await fetchJSON("/api/revenue_by_date");
+  mount("revByDate", lineCfg(rbd.labels, [{
+    label: "Revenue", data: rbd.values, borderColor: "#3b82f6",
+    backgroundColor: "rgba(59,130,246,.15)", fill: true, pointRadius: 0, borderWidth: 1.5, tension: .1
+  }]));
+
+  const ucp = await fetchJSON("/api/unit_cost_by_product");
+  mount("unitCost", {
+    type: "bar",
+    data: { labels: ucp.labels, datasets: [{ label: "Unit Cost", data: ucp.unit_cost, backgroundColor: "#3b82f6" }] },
+    options: { indexAxis: "y", responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true } } }
+  });
+
+  const slc = await fetchJSON("/api/shelf_life_by_category");
+  mount("shelfLife", {
+    type: "doughnut",
+    data: { labels: slc.labels, datasets: [{ data: slc.values,
+      backgroundColor: ["#f97316","#1d4ed8","#7c3aed","#ca8a04","#db2777","#0ea5e9","#8b5cf6"] }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "right" } } }
+  });
+
+  const tbm = await fetchJSON("/api/transport_by_month");
+  mount("transportMonth", lineCfg(tbm.labels, [
+    { label: "Transport Cost", data: tbm.transport_cost, borderColor: "#3b82f6", backgroundColor: "transparent", tension: .3, pointRadius: 0 },
+    { label: "Deliveries",     data: tbm.deliveries,     borderColor: "#1e3a8a", backgroundColor: "transparent", tension: .3, pointRadius: 0 },
+    { label: "Distance KM",    data: tbm.distance_km,    borderColor: "#f97316", backgroundColor: "transparent", tension: .3, pointRadius: 0 }
+  ]));
+
+  mount("deliveriesMonth", {
+    type: "line",
+    data: { labels: tbm.labels, datasets: [{ label: "Total Deliveries", data: tbm.deliveries,
+      borderColor: "#3b82f6", backgroundColor: "rgba(59,130,246,.12)", fill: true, tension: .3, pointRadius: 0 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+  });
+
+  const tbq = await fetchJSON("/api/transport_by_quarter");
+  mount("transportQuarter", lineCfg(tbq.labels, [
+    { label: "Transport Cost", data: tbq.transport_cost, borderColor: "#3b82f6", backgroundColor: "transparent", tension: .3 },
+    { label: "Deliveries",     data: tbq.deliveries,     borderColor: "#1e3a8a", backgroundColor: "transparent", tension: .3 }
+  ]));
+
+  const fbm = await fetchJSON("/api/forecast_by_month");
+  mount("forecastMonth", lineCfg(fbm.labels, [{ label: "Forecast Qty", data: fbm.values,
+    borderColor: "#3b82f6", backgroundColor: "transparent", tension: .3, pointRadius: 0 }]));
+
+  const fbq = await fetchJSON("/api/forecast_by_quarter");
+  mount("forecastQuarter", lineCfg(fbq.labels, [{ label: "Forecast Qty", data: fbq.values,
+    borderColor: "#3b82f6", backgroundColor: "transparent", tension: .3, pointRadius: 0 }]));
+
+  const ibm = await fetchJSON("/api/inventory_by_month");
+  mount("inventoryMonth", lineCfg(ibm.labels, [
+    { label: "Inventory Value at Risk", data: ibm.at_risk,          borderColor: "#3b82f6", backgroundColor: "transparent", tension: .3, pointRadius: 0 },
+    { label: "Sum of Inventory Value",  data: ibm.inventory_value,  borderColor: "#1e3a8a", backgroundColor: "transparent", tension: .3, pointRadius: 0 },
+    { label: "Inventory Quantity",      data: ibm.inventory_qty,    borderColor: "#f97316", backgroundColor: "transparent", tension: .3, pointRadius: 0 }
+  ]));
+
+  const rpd = await fetchJSON("/api/revenue_profit_by_date");
+  mount("revProfitDate", lineCfg(rpd.labels, [
+    { label: "Revenue",      data: rpd.revenue, borderColor: "#3b82f6", backgroundColor: "transparent", tension: .1, pointRadius: 0, borderWidth: 1 },
+    { label: "Gross Profit", data: rpd.profit,  borderColor: "#1e3a8a", backgroundColor: "transparent", tension: .1, pointRadius: 0, borderWidth: 1 }
+  ], { scales: { x: { ticks: { maxTicksLimit: 12 } }, y: { beginAtZero: true } } }));
+
+  const dsd = await fetchJSON("/api/demand_stockout_by_date");
+  mount("demandStockout", lineCfg(dsd.labels, [
+    { label: "Demand Qty",     data: dsd.demand,        borderColor: "#3b82f6", backgroundColor: "transparent", tension: .1, pointRadius: 0, borderWidth: 1, yAxisID: "y"  },
+    { label: "Stockout Rate %",data: dsd.stockout_rate, borderColor: "#f97316", backgroundColor: "transparent", tension: .1, pointRadius: 0, borderWidth: 1, yAxisID: "y1" }
+  ], {
+    scales: {
+      x: { ticks: { maxTicksLimit: 12 } },
+      y:  { beginAtZero: true, position: "left" },
+      y1: { beginAtZero: true, position: "right", grid: { drawOnChartArea: false } }
+    }
+  }));
+
+  const wbr = await fetchJSON("/api/waste_by_reason");
+  mount("wasteReason", {
+    type: "bar",
+    data: { labels: wbr.labels, datasets: [{ label: "Waste Value", data: wbr.values, backgroundColor: "#3b82f6" }] },
+    options: { indexAxis: "y", responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true } } }
+  });
+
+  const wbm = await fetchJSON("/api/waste_by_month");
+  mount("wasteMonth", {
+    type: "line",
+    data: { labels: wbm.labels, datasets: [{ label: "Waste Value", data: wbm.values,
+      borderColor: "#3b82f6", backgroundColor: "rgba(59,130,246,.2)", fill: true, tension: .35, pointRadius: 0 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+  });
+}
+
+initFilters().then(refreshAll).catch(e => {
+  console.error(e);
+  alert("Failed to load data: " + e.message);
+});
+</script>
+</body>
+</html>
